@@ -57,7 +57,22 @@ valor_tarjeta = 116
 valor_reposiion_tarjeta = 232
 penalizacion_diaria_pension = 0
 
-logo_1 = "LOGO1.jpg"
+# Logo de la ventana de Entrada y de los comprobantes: logo_pase.png.
+# Este archivo NO se utiliza para el boleto normal de entrada.
+_rutas_logo = (
+    "/home/pi/sistema-estacionamiento-raspberry-ffc9043c6d418668a18f395e46b0ef2690ee8f61/TPV/logo_pase.png",
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "logo_pase.png"),
+)
+logo_1 = next((ruta for ruta in _rutas_logo if os.path.isfile(ruta)), _rutas_logo[0])
+
+# Logo exclusivo del boleto normal de entrada: LOGO1.jpg.
+# Se busca junto a este archivo para que funcione en /opt/estacionamiento/TPV.
+logo_boleto_entrada = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "LOGO1.jpg"
+)
+# Logo anterior para los comprobantes de cobro: mantener LOGO1.jpg.
+# logo_1 (logo_pase.png) queda reservado para la pantalla de Entrada.
+logo_comprobante = logo_boleto_entrada
 AutoA = "AutoA.png"
 
 qr_imagen = "reducida.png"
@@ -91,89 +106,176 @@ class FormularioOperacion:
     def __init__(self):
         if send_data:
             register(main)
-
         self.controlador_crud_pensionados = Pensionados()
         self.folio_auxiliar = None
-
-        self.DB=Operacion()
-        self.root=tk.Tk()
-        self.root.title(f"{nombre_estacionamiento} COBRO")
-        self.root.configure(bg=FONDO)
-        self.root.minsize(1180, 700)
+        self.DB = Operacion()
+        self.root = tk.Tk()
+        self.root.title(f"{nombre_estacionamiento} | Sistema de estacionamiento")
+        self.root.configure(bg="#F3F5F7")
         self.root.bind("<F11>", self._alternar_pantalla_completa)
         self.root.bind("<Escape>", self._salir_pantalla_completa)
-
+        self.root.update_idletasks()
+        sw, sh = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
+        self.root.minsize(min(900, sw), min(620, sh))
+        self.root.geometry(f"{sw}x{sh}+0+0")
+        try:
+            self.root.state("zoomed")
+        except tk.TclError:
+            pass
         if pantalla_completa:
             self.root.attributes("-fullscreen", True)
 
-        encabezado = tk.Frame(self.root, bg=AZUL, padx=22, pady=13)
-        encabezado.pack(fill="x")
-        self.titulo_principal = tk.Label(
-            encabezado, text=nombre_estacionamiento.upper(), bg=AZUL, fg="white",
-            font=("Arial", 23, "bold")
-        )
-        self.titulo_principal.pack(side="left")
-        tk.Label(
-            encabezado, text="PUNTO DE VENTA", bg=AZUL, fg=AZUL_CLARO,
-            font=("Arial", 13, "bold")
-        ).pack(side="left", padx=18, pady=(6, 0))
-        tk.Button(
-            encabezado, text="CERRAR", command=self.Cerrar_Programa,
-            bg=ROJO, fg="white", activebackground="#8c1d18",
-            activeforeground="white", font=("Arial", 12, "bold"),
-            padx=18, pady=7, relief="flat"
-        ).pack(side="right")
-        tk.Button(
-            encabezado, text="CONFIGURACION", command=self.Abrir_Configuracion,
-            bg="#345b84", fg="white", activebackground="#294a6d",
-            activeforeground="white", font=("Arial", 12, "bold"),
-            padx=18, pady=7, relief="flat"
-        ).pack(side="right", padx=(0, 10))
+        style = ttk.Style(self.root)
+        style.theme_use("clam")
+        style.configure("Hidden.TNotebook", background="#F3F5F7", borderwidth=0, tabmargins=0)
+        style.layout("Hidden.TNotebook.Tab", [])
+        style.configure("TPV.TFrame", background="#F3F5F7")
+        style.configure("Sub.TNotebook", background="#F3F5F7", borderwidth=0)
+        style.configure("Sub.TNotebook.Tab", padding=(12, 7), font=("DejaVu Sans", 9, "bold"))
 
-        # Colocar el LabelFrame en las coordenadas calculadas
-        principal = tk.Frame(self.root, bg=FONDO)
-        principal.pack(fill="both", expand=True, padx=18, pady=16)
+        self.shell = tk.Frame(self.root, bg="#F3F5F7")
+        self.shell.pack(fill="both", expand=True)
+        header = tk.Frame(self.shell, bg="#102A43", height=66)
+        header.pack(fill="x")
+        header.pack_propagate(False)
+        brand = tk.Frame(header, bg="#102A43")
+        brand.pack(side="left", padx=18, pady=8)
+        self.titulo_principal = tk.Label(brand, text=nombre_estacionamiento, bg="#102A43", fg="white",
+                 font=("DejaVu Sans", 14, "bold"))
+        self.titulo_principal.pack(anchor="w")
+        tk.Label(brand, text="CENTRO DE CONTROL · ESTACIONAMIENTO", bg="#102A43", fg="#7DD3C7",
+                 font=("DejaVu Sans", 9, "bold")).pack(anchor="w", pady=(3, 0))
+        self.boton_menu_superior = tk.Button(header, text="☰", relief="flat", bd=0,
+            bg="#102A43", fg="white", activebackground="#102A43", font=("DejaVu Sans", 20, "bold"),
+            cursor="hand2", command=self._alternar_menu_superior)
+        self.boton_menu_superior.pack(side="right", padx=14)
+        self.menu_superior = tk.Frame(self.shell, bg="white", highlightbackground="#C7D2DE", highlightthickness=1)
+        for label, command, color in (("⚙  Configuración", self.Abrir_Configuracion, "#2563EB"),
+                                      ("♙  Administrar usuarios", self.Abrir_Usuarios, "#087E78"),
+                                      ("⏻  Salir del programa", self.Cerrar_Programa, "#B4232F")):
+            tk.Button(self.menu_superior, text=label, anchor="w", relief="flat", padx=14, pady=10,
+                      bg=color, fg="white", activebackground=color, command=self._accion_menu_superior(command)).pack(fill="x", padx=5, pady=3)
+        self.menu_superior.place_forget()
 
-        estilo_tpv = ttk.Style(self.root)
-        estilo_tpv.theme_use("clam")
-        estilo_tpv.configure("TPV.TNotebook", background=FONDO, borderwidth=0)
-        estilo_tpv.configure(
-            "TPV.TNotebook.Tab", background="#dfe8f2", foreground=AZUL,
-            font=("Arial", 12, "bold"), padding=(20, 11), borderwidth=0
-        )
-        estilo_tpv.map(
-            "TPV.TNotebook.Tab",
-            background=[("selected", "white"), ("active", AZUL_CLARO)],
-            foreground=[("selected", AZUL)]
-        )
+        body = tk.Frame(self.shell, bg="#F3F5F7")
+        body.pack(fill="both", expand=True)
+        sidebar = tk.Frame(body, bg="white", width=260, highlightbackground="#D9E2EC", highlightthickness=1)
+        sidebar.pack(side="left", fill="y")
+        sidebar.pack_propagate(False)
+        tk.Label(sidebar, text="MENÚ PRINCIPAL", bg="white", fg="#627D98",
+                 font=("DejaVu Sans", 8, "bold")).pack(anchor="w", padx=10, pady=(12, 8))
+        self.cuaderno_modulos = ttk.Notebook(body, style="Hidden.TNotebook")
+        self.cuaderno_modulos.pack(side="left", fill="both", expand=True, padx=6, pady=6)
+        self._nav_buttons = []
 
-        self.cuaderno1 = ttk.Notebook(principal, style="TPV.TNotebook")
-        # Asociar el evento <<NotebookTabChanged>> a la función on_tab_changed
-        self.cuaderno1.bind("<<NotebookTabChanged>>", self.on_tab_changed)
+        self.pagina_entrada = tk.Frame(self.cuaderno_modulos, bg="#F3F5F7")
+        self.cuaderno_modulos.add(self.pagina_entrada, text="Entrada")
+        self.pagina_cobro = tk.Frame(self.cuaderno_modulos, bg="#F3F5F7")
+        self.cuaderno_modulos.add(self.pagina_cobro, text="Cobro")
+        self.modulo_corte = tk.Frame(self.cuaderno_modulos, bg="#F3F5F7")
+        self.cuaderno_modulos.add(self.modulo_corte, text="Corte")
+        self.pagina4 = tk.Frame(self.cuaderno_modulos, bg="#F3F5F7")
+        self.cuaderno_modulos.add(self.pagina4, text="Pensionados")
+        # Cobro y boletos dañados/perdidos son vistas independientes.
+        # No se usa un Notebook interno para evitar las pestañas duplicadas.
+        self.contenedor_vistas_cobro = tk.Frame(self.pagina_cobro, bg="#F3F5F7")
+        self.contenedor_vistas_cobro.pack(fill="both", expand=True, padx=8, pady=8)
+        self.pagina2 = tk.Frame(self.contenedor_vistas_cobro, bg="#F3F5F7")
+        self.pagina2.place(relx=0, rely=0, relwidth=1, relheight=1)
+        self.pagina_casos = tk.Frame(self.contenedor_vistas_cobro, bg="#F3F5F7")
+        self.pagina_casos.place(relx=0, rely=0, relwidth=1, relheight=1)
+        self.pagina2.lift()
 
-        self.cuaderno1.config(cursor="")         # Tipo de cursor
-        self.pagina2 = ttk.Frame(self.cuaderno1)
-        self.cuaderno1.add(self.pagina2, text="  COBRO Y TICKETS  ")
-        self.pagina_casos = ttk.Frame(self.cuaderno1)
-        self.cuaderno1.add(self.pagina_casos, text="  BOLETO PERDIDO  ")
-        self.consulta_por_folio()
+        for label, idx in (("⌂   Entrada", 0), ("$   Cobro", 1), ("▤   Corte", 2), ("♙   Pensionados", 3)):
+            button = tk.Button(sidebar, text=label, anchor="w", relief="flat", bd=0, padx=9, pady=8,
+                cursor="hand2", bg="white", fg="#334E68", activebackground="#D9F3F0",
+                font=("DejaVu Sans", 9, "bold"), command=lambda i=idx: self._show_module(i))
+            button.pack(fill="x", padx=7, pady=2)
+            self._nav_buttons.append((idx, button))
+        tk.Frame(sidebar, bg="#E6EDF4", height=1).pack(fill="x", padx=10, pady=10)
+        tk.Label(sidebar, text="FUNCIONES ESPECIALES", bg="white", fg="#627D98",
+                 font=("DejaVu Sans", 8, "bold")).pack(anchor="w", padx=10, pady=(0, 5))
+        tk.Button(sidebar, text="↗   Cancelar boleto", anchor="w", relief="flat", bd=0,
+            padx=12, pady=10, bg="#C62828", fg="white", activebackground="#A61B1B",
+            activeforeground="white", cursor="hand2",
+            font=("DejaVu Sans", 9, "bold"), command=self.BoletoCancelado).pack(fill="x", padx=7, pady=3)
+        tk.Button(sidebar, text="▣   Boletos dañados /\n    perdidos", anchor="w", justify="left",
+            relief="flat", bd=0, padx=12, pady=10, bg="#C62828", fg="white",
+            activebackground="#A61B1B", activeforeground="white", cursor="hand2",
+            font=("DejaVu Sans", 9, "bold"), height=2,
+            command=self._mostrar_panel_boletos_especiales).pack(fill="x", padx=7, pady=3)
         self.ExpedirRfid()
-        self.check_inputs()
+        self.consulta_por_folio()
         self.listado_completo()
         self.interface_pensionados()
-        self.cuaderno1.pack(fill="both", expand=True)
-        self._modernizar_pantalla_principal()
+        self.check_inputs()
+        self._estilizar_interfaz_viewcobro()
+        self._show_module(0)
         if show_clock:
             self.reloj = RelojAnalogico()
-
         self.root.mainloop()
 
-    def _alternar_pantalla_completa(self, _event=None):
-        estado = bool(self.root.attributes("-fullscreen"))
-        self.root.attributes("-fullscreen", not estado)
+    def _alternar_menu_superior(self):
+        if self.menu_superior.winfo_manager():
+            self.menu_superior.place_forget()
+        else:
+            self.menu_superior.place(relx=1.0, x=-12, y=66, anchor="ne")
+            self.menu_superior.lift()
 
-    def _salir_pantalla_completa(self, _event=None):
-        self.root.attributes("-fullscreen", False)
+    def _accion_menu_superior(self, accion):
+        def ejecutar():
+            self.menu_superior.place_forget()
+            accion()
+        return ejecutar
+
+    def _show_module(self, index):
+        self.cuaderno_modulos.select(index)
+        for idx, button in self._nav_buttons:
+            button.configure(bg="#D9F3F0" if idx == index else "white",
+                             fg="#087E78" if idx == index else "#334E68")
+        if index == 1:
+            self.pagina2.lift()
+        if index == 2:
+            self.Calcular_Corte()
+            self.Puertoycontar()
+
+    def _crear_panel_boletos_especiales(self):
+        panel = self.panel_boletos_especiales_sidebar
+        tk.Label(panel, text="ACCIONES DE BOLETOS", bg="#F4F7FB", fg="#334E68",
+                 font=("DejaVu Sans", 8, "bold")).pack(anchor="w", padx=8, pady=(8, 4))
+        acciones = [("Boleto dañado", self.BoletoDañado),
+                    ("Perdido CON folio", self.BoletoPerdido_conFolio),
+                    ("Perdido SIN folio", self.BoletoPerdido_sinFolio)]
+        for texto, accion in acciones:
+            tk.Button(panel, text=texto, command=lambda fn=accion: self._ejecutar_accion_boleto(fn),
+                bg="#174A7E", fg="white", activebackground="#12304A", activeforeground="white",
+                relief="flat", font=("DejaVu Sans", 8, "bold"), pady=5).pack(fill="x", padx=6, pady=3)
+
+    def _ejecutar_accion_boleto(self, accion):
+        # Ejecuta la operación desde la vista especial integrada en la ventana principal.
+        self._show_module(1)
+        self.pagina_casos.lift()
+        accion()
+
+    def _mostrar_panel_boletos_especiales(self):
+        # Muestra el formulario dentro de la misma ventana, sin abrir otra ventana.
+        self._show_module(1)
+        self.labelPerdido_principal.grid()
+        self.pagina_casos.lift()
+        self.entryPonerFOLIO.focus_set()
+
+    def _volver_a_cobro_normal(self):
+        self.labelPerdido_principal.grid_remove()
+        self.pagina2.lift()
+        self.entryfolio.focus_set()
+
+    def Abrir_Usuarios(self):
+        """Abre la ventana existente de acceso/administración de usuarios."""
+        try:
+            self.desactivar()
+            View_Login()
+        finally:
+            self.activar()
 
     def Abrir_Configuracion(self):
         if not contraseña_configuracion:
@@ -216,122 +318,148 @@ class FormularioOperacion:
         self.titulo_principal.configure(text=nombre_estacionamiento.upper())
         self.root.attributes("-fullscreen", pantalla_completa)
 
-    def _modernizar_pantalla_principal(self):
-        """Aplica una presentacion uniforme sin cambiar la logica operativa."""
-        estilo_tpv = ttk.Style(self.root)
-        estilo_tpv.configure("TPV.TFrame", background=FONDO)
-        for pestana in self.cuaderno1.winfo_children():
-            try:
-                pestana.configure(style="TPV.TFrame")
-            except tk.TclError:
-                pass
-            self._estilizar_contenedor(pestana)
-
-        if hasattr(self, "IImporte"):
-            self.IImporte.configure(
-                bg=AZUL_CLARO, fg=AZUL, font=("Arial", 48, "bold"),
-                relief="flat", padx=18, pady=8
-            )
-        if hasattr(self, "entryfolio"):
-            self.entryfolio.configure(
-                font=("Arial", 18, "bold"), width=18, relief="solid",
-                bd=1, highlightthickness=1, highlightbackground=BORDE
-            )
-        if hasattr(self, "entrypromo"):
-            self.entrypromo.configure(font=("Arial", 13), relief="solid", bd=1)
-        if hasattr(self, "entrycuantopagasen"):
-            self.entrycuantopagasen.configure(
-                font=("Arial", 18, "bold"), relief="solid", bd=1
-            )
-        if hasattr(self, "bcambio"):
-            self.bcambio.configure(
-                text="COBRAR E IMPRIMIR", bg=VERDE, activebackground=VERDE_OSCURO,
-                fg="white", activeforeground="white", font=("Arial", 13, "bold"),
-                width=20, height=2, relief="flat", cursor="hand2"
-            )
-
     def _estilizar_contenedor(self, contenedor):
-        """Da apariencia de tarjetas a los controles Tk existentes."""
+        """Estiliza los controles Tk sin modificar sus comandos ni variables."""
         for control in contenedor.winfo_children():
             try:
                 if isinstance(control, tk.LabelFrame):
-                    control.configure(
-                        bg=SUPERFICIE, fg=AZUL, font=("Arial", 11, "bold"),
-                        relief="solid", bd=1, padx=10, pady=8,
-                        highlightbackground=BORDE, highlightcolor=BORDE
-                    )
+                    control.configure(bg=SUPERFICIE, fg=AZUL, font=("Arial", 10, "bold"),
+                                      relief="solid", bd=1, padx=10, pady=8,
+                                      highlightbackground=BORDE, highlightcolor=BORDE)
                 elif isinstance(control, tk.Frame):
-                    control.configure(bg=SUPERFICIE)
+                    # Mantiene la portada de Entrada y aplica superficie al resto.
+                    if control is not getattr(self, "portada_entrada", None):
+                        control.configure(bg=SUPERFICIE)
                 elif isinstance(control, tk.Label):
                     if control is not getattr(self, "IImporte", None):
-                        control.configure(bg=SUPERFICIE, fg=TEXTO, font=("Arial", 11))
+                        padre = self.root.nametowidget(control.winfo_parent())
+                        color_fondo = FONDO if padre is getattr(self, "portada_entrada", None) else SUPERFICIE
+                        control.configure(bg=color_fondo, fg=TEXTO, font=("Arial", 10))
                 elif isinstance(control, tk.Button):
-                    control.configure(
-                        bg=AZUL, fg="white", activebackground="#244d78",
-                        activeforeground="white", relief="flat",
-                        font=("Arial", 10, "bold"), padx=10, pady=6,
-                        cursor="hand2"
-                    )
+                    texto = str(control.cget("text")).upper()
+                    es_accion = any(p in texto for p in ("COBRAR", "GENERAR", "ENTRAR", "CONSULTAR"))
+                    color = VERDE if ("COBRAR" in texto or "GENERAR" in texto) else AZUL
+                    control.configure(bg=color if es_accion else AZUL, fg="white",
+                                      activebackground=VERDE_OSCURO if color == VERDE else "#244D78",
+                                      activeforeground="white", relief="flat", bd=0,
+                                      font=("Arial", 10, "bold"), padx=10, pady=7, cursor="hand2")
                 elif isinstance(control, tk.Entry):
-                    control.configure(
-                        bg="white", fg=TEXTO, relief="solid", bd=1,
-                        highlightthickness=1, highlightbackground=BORDE,
-                        highlightcolor=AZUL
-                    )
+                    control.configure(bg="white", fg=TEXTO, insertbackground=AZUL, relief="solid", bd=1,
+                                      highlightthickness=1, highlightbackground=BORDE, highlightcolor=AZUL)
                 elif isinstance(control, st.ScrolledText):
-                    control.configure(
-                        bg=SUPERFICIE_SUAVE, fg=TEXTO, relief="solid", bd=1,
-                        font=("Arial", 10), padx=7, pady=7
-                    )
+                    control.configure(bg=SUPERFICIE_SUAVE, fg=TEXTO, relief="solid", bd=1,
+                                      font=("Arial", 10), padx=7, pady=7)
             except tk.TclError:
                 pass
             self._estilizar_contenedor(control)
 
+    def _alternar_pantalla_completa(self, _event=None):
+        self.root.attributes("-fullscreen", not bool(self.root.attributes("-fullscreen")))
+
+    def _salir_pantalla_completa(self, _event=None):
+        self.root.attributes("-fullscreen", False)
+
+    def _estilizar_interfaz_viewcobro(self):
+        """Aplica el tema claro a Cobro, Corte y Pensionados; Entrada conserva su diseño de referencia."""
+        style = ttk.Style(self.root)
+        style.configure("TEntry", fieldbackground="white", foreground="#24344D", padding=5)
+        style.configure("Treeview", background="white", fieldbackground="white", foreground="#24344D", rowheight=27)
+        style.configure("Treeview.Heading", background="#174A7E", foreground="white", font=("DejaVu Sans", 9, "bold"))
+        for frame in (self.pagina_cobro, self.modulo_corte, self.pagina4):
+            self._estilizar_contenedor(frame)
+        if hasattr(self, "IImporte"):
+            self.IImporte.configure(bg="#D9F3F0", fg="#102A43", font=("DejaVu Sans", 40, "bold"), relief="flat")
+        if hasattr(self, "entryfolio"):
+            self.entryfolio.configure(font=("DejaVu Sans", 14, "bold"), relief="solid", bd=1)
+        if hasattr(self, "bcambio"):
+            # Botón de cobro más amplio para que el texto no se vea comprimido.
+            self.bcambio.configure(text="COBRAR E IMPRIMIR", bg="#087E78", fg="white",
+                                   activebackground="#066A65", activeforeground="white",
+                                   relief="flat", bd=0, font=("DejaVu Sans", 12, "bold"),
+                                   width=22, height=2, padx=18, pady=10, cursor="hand2")
+            try:
+                self.bcambio.grid_configure(padx=10, pady=12, sticky="ew")
+            except tk.TclError:
+                pass
 
     def ExpedirRfid(self):
-        """Agrega la expedicion de tickets dentro de la pantalla de cobro."""
-        self.seccion_entrada = tk.LabelFrame(
-            self.pagina2, text="  EXPEDIR TICKET DE ENTRADA  ",
-            bg=SUPERFICIE, fg=AZUL, font=("Arial", 11, "bold"),
-            relief="solid", bd=1, padx=12, pady=8
-        )
-        self.seccion_entrada.grid(
-            column=0, row=0, columnspan=2, padx=10, pady=(8, 4), sticky=tk.EW
-        )
-        self.seccion_entrada.grid_columnconfigure(4, weight=1)
+        """Pantalla de Entrada con la distribución visual de ViewCobro."""
+        page = self.pagina_entrada
+        banner = tk.Frame(page, bg="#12304A", height=66)
+        banner.pack(fill="x", padx=8, pady=(8, 4))
+        banner.pack_propagate(False)
+        tk.Frame(banner, bg="#00A896", width=6).pack(side="left", fill="y")
+        info = tk.Frame(banner, bg="#12304A")
+        info.pack(side="left", fill="both", expand=True, padx=20, pady=10)
+        tk.Label(info, text="REGISTRO DE ACCESO", bg="#12304A", fg="white",
+                 font=("DejaVu Sans", 13, "bold")).pack(anchor="w")
+        tk.Label(info, text="Alta de vehículos y emisión de boleto", bg="#12304A", fg="#D7E0E8",
+                 font=("DejaVu Sans", 8, "bold")).pack(anchor="w")
+        content = tk.Frame(page, bg="#F3F5F7")
+        content.pack(fill="both", expand=True, padx=22, pady=16)
+        content.columnconfigure(0, weight=3)
+        content.columnconfigure(1, weight=2)
+        content.rowconfigure(0, weight=1)
+        capture = tk.Frame(content, bg="white", highlightbackground="#D8E2EE", highlightthickness=1)
+        capture.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
+        tk.Frame(capture, bg="#00A896", height=6).pack(fill="x")
+        tk.Label(capture, text="NUEVA ENTRADA", bg="white", fg="#102A43",
+                 font=("DejaVu Sans", 16, "bold")).pack(anchor="w", padx=28, pady=(28, 5))
+        tk.Label(capture, text=f"Bienvenido(a) a {nombre_estacionamiento}", bg="white", fg="#627D98",
+                 font=("DejaVu Sans", 10)).pack(anchor="w", padx=28, pady=(0, 26))
+        tk.Label(capture, text="PLACA DEL VEHÍCULO", bg="white", fg="#486581",
+                 font=("DejaVu Sans", 9, "bold")).pack(anchor="w", padx=28, pady=(0, 8))
+        self.Placa = tk.StringVar()
+        self.entry_placa = tk.Entry(capture, textvariable=self.Placa, justify="center",
+            font=("DejaVu Sans", 18, "bold"), bg="#F7FAFC", fg="#102A43", relief="flat",
+            highlightthickness=2, highlightbackground="#CBD5E1", highlightcolor="#00A896")
+        self.entry_placa.pack(fill="x", padx=28, ipady=13)
+        self.entry_placa.bind("<Return>", lambda _e: self.agregarRegistroRFID())
+        folio_row = tk.Frame(capture, bg="white")
+        folio_row.pack(fill="x", padx=28, pady=(24, 8))
+        tk.Label(folio_row, text="FOLIO ASIGNADO", bg="white", fg="#627D98",
+                 font=("DejaVu Sans", 9, "bold")).pack(side="left")
+        self.MaxId = tk.StringVar()
+        ttk.Entry(folio_row, textvariable=self.MaxId, state="readonly", justify="center",
+                  font=("DejaVu Sans", 13, "bold"), width=12).pack(side="right", ipady=5)
+        tk.Button(capture, text="＋  GENERAR BOLETO", command=self.agregarRegistroRFID,
+            bg="#087E78", fg="white", activebackground="#066A65", activeforeground="white",
+            relief="flat", bd=0, cursor="hand2", font=("DejaVu Sans", 12, "bold"),
+            pady=15).pack(fill="x", padx=28, pady=(12, 14))
+        tk.Label(capture, text="Verifica la placa antes de emitir el boleto.", bg="white", fg="#829AB1",
+                 font=("DejaVu Sans", 9)).pack(anchor="w", padx=28, pady=(0, 24))
+        side = tk.Frame(content, bg="#102A43")
+        side.grid(row=0, column=1, sticky="nsew")
+        tk.Label(side, text="ESTADO DEL SISTEMA", bg="#102A43", fg="#9FB3C8",
+                 font=("DejaVu Sans", 9, "bold")).pack(anchor="w", padx=22, pady=(24, 8))
+        tk.Label(side, text="●  OPERACIÓN", bg="#102A43", fg="#6EE7B7",
+                 font=("DejaVu Sans", 15, "bold")).pack(anchor="w", padx=22)
+        tk.Frame(side, bg="#334E68", height=1).pack(fill="x", padx=22, pady=22)
+        tk.Label(side, text="ÚLTIMA OPERACIÓN", bg="#102A43", fg="#9FB3C8",
+                 font=("DejaVu Sans", 9, "bold")).pack(anchor="w", padx=22, pady=(0, 8))
+        self.label_informacion = tk.Label(side, text="Listo para registrar un vehículo", bg="#193B56",
+            fg="white", font=("DejaVu Sans", 10), wraplength=260, justify="left", padx=16, pady=18)
+        self.label_informacion.pack(fill="x", padx=18)
+        tk.Label(side, text="HORA DEL SISTEMA", bg="#102A43", fg="#9FB3C8",
+                 font=("DejaVu Sans", 8, "bold")).pack(anchor="w", padx=22, pady=(18, 4))
+        self.Reloj = tk.Label(side, text="--:--:--", bg="#102A43", fg="white",
+                              font=("DejaVu Sans", 14, "bold"))
+        self.Reloj.pack(anchor="w", padx=22)
+        # Logo centrado debajo de la fecha/hora en la pantalla de Entrada.
+        try:
+            self.logo_entrada_img = tk.PhotoImage(file=logo_1)
+            factor = max(1, (max(self.logo_entrada_img.width(), self.logo_entrada_img.height()) + 299) // 300)
+            if factor > 1:
+                self.logo_entrada_img = self.logo_entrada_img.subsample(factor, factor)
+            tk.Label(side, image=self.logo_entrada_img, bg="#102A43").pack(
+                anchor="center", fill="x", padx=18, pady=(18, 8)
+            )
+        except Exception as error_logo:
+            print(f"No se pudo cargar el logo de Entrada ({logo_1}): {error_logo}")
+        tk.Label(side, text=nombre_estacionamiento, bg="#102A43", fg="#5EEAD4",
+                 font=("DejaVu Sans", 9, "bold")).pack(anchor="w", padx=22, side="bottom", pady=22)
+        self.entry_placa.focus_set()
 
-        seccion_entrada = self.seccion_entrada
-        label_placa=tk.Label(seccion_entrada, text="Placa", font=('Arial', 12, 'bold'))
-        label_placa.grid(column=0, row=0, padx=(4, 8), pady=4)
-
-        self.Placa=tk.StringVar()
-        self.entry_placa=tk.Entry(seccion_entrada, width=13, textvariable=self.Placa, font=('Arial', 18, 'bold'), justify='center')
-        self.entry_placa.grid(column=1, row=0, padx=(0, 16), pady=4)
-
-        label_folio=tk.Label(seccion_entrada, text="Folio", font=('Arial', 12, 'bold'))
-        label_folio.grid(column=2, row=0, padx=(0, 8), pady=4)
-        self.MaxId=tk.StringVar()
-        entryMaxId=ttk.Entry(seccion_entrada, width=8, textvariable=self.MaxId, state="readonly", font=('Arial', 16, 'bold'))
-        entryMaxId.grid(column=3, row=0, padx=(0, 16), pady=4)
-
-        boton_entrada=tk.Button(
-            seccion_entrada, text="GENERAR TICKET", width=18,
-            background=VERDE, fg="white", font=('Arial', 11, 'bold'),
-            command=self.agregarRegistroRFID
-        )
-        boton_entrada.grid(column=4, row=0, padx=8, pady=4, sticky=tk.W)
-
-        self.label_informacion = tk.Label(
-            seccion_entrada, text="Listo para generar ticket", width=18,
-            font=('Arial', 11, 'bold'), justify='center'
-        )
-        self.label_informacion.grid(column=5, row=0, padx=8, pady=4)
-
-        self.Reloj = tk.Label(
-            seccion_entrada, text="Reloj", background=SUPERFICIE_SUAVE,
-            font=('Arial', 10, 'bold'), justify='center'
-        )
-        self.Reloj.grid(column=6, row=0, padx=(8, 4), pady=4)
 
     def check_inputs(self):
         fecha_hora =datetime.now().strftime("%d-%b-%Y %H:%M:%S")
@@ -357,7 +485,7 @@ class FormularioOperacion:
 
         try:
             printer = crear_impresora()
-            printer.image(logo_1)
+            printer.image(logo_boleto_entrada)
             printer.text("--------------------------------------\n")
             printer.set(align="center")
             printer.text("BOLETO DE ENTRADA\n")
@@ -378,10 +506,12 @@ class FormularioOperacion:
 
     #########################fin de pagina1 inicio pagina2#########################
     def consulta_por_folio(self):
+        # Las funciones especiales se abren desde el menú lateral.
         self.pagina2.grid_columnconfigure(0, weight=3)
         self.pagina2.grid_columnconfigure(1, weight=2)
-        self.pagina2.grid_columnconfigure(2, weight=0)
+        self.pagina2.grid_columnconfigure(2, weight=2)
         self.pagina2.grid_rowconfigure(1, weight=1)
+        self.pagina2.grid_rowconfigure(2, weight=0)
         #en el frame
         self.FOLIO_QR=tk.LabelFrame(self.pagina2, text="  LECTURA Y PAGO  ")
         self.FOLIO_QR.grid(column=0, row=1, padx=(10, 5), pady=4, sticky=tk.NSEW)
@@ -484,9 +614,24 @@ class FormularioOperacion:
             self.pagina_casos, text="  BOLETO PERDIDO O DAÑADO  "
         )
         self.labelPerdido_principal.grid(
-            column=0, row=0, padx=14, pady=14, sticky=tk.NSEW
+            column=0, row=0, padx=10, pady=10, sticky=tk.NSEW
         )
+        self.pagina_casos.grid_columnconfigure(0, weight=1)
+        self.pagina_casos.grid_rowconfigure(0, weight=1)
+        self.labelPerdido_principal.grid_remove()
         self.labelPerdido_principal.grid_columnconfigure(0, weight=1)
+        self.boton_volver_cobro = tk.Button(
+            self.labelPerdido_principal,
+            text="← Volver a Cobro",
+            command=self._volver_a_cobro_normal,
+            background="#E6EDF4",
+            foreground="#243B53",
+            relief="flat",
+            font=("DejaVu Sans", 9, "bold"),
+            padx=10,
+            pady=6,
+        )
+        self.boton_volver_cobro.grid(row=1, column=0, padx=8, pady=6, sticky="w")
 
         self.labelPerdido=tk.LabelFrame(self.labelPerdido_principal, text="  Boleto perdido o danado  ")
         self.labelPerdido.grid(column=0,row=0,padx=(4, 8), pady=4, sticky=tk.EW)
@@ -560,7 +705,7 @@ class FormularioOperacion:
         #botones
 
 
-        self.bcambio=tk.Button(self.labelcuantopagas, text="Cobro", command=self.calcular_cambio, width=10, height=2, anchor="center", background=button_color, fg=button_letters_color)
+        self.bcambio=tk.Button(self.labelcuantopagas, text="Cobro", command=self.calcular_cambio, width=22, height=2, anchor="center", background=button_color, fg=button_letters_color)
         self.bcambio.grid(column=0, row=4)
 
         self.BoletoDentro()
@@ -572,113 +717,104 @@ class FormularioOperacion:
             self.scrolledtxt.insert(tk.END, "Folio num: "+str(fila[0])+"\nEntro: "+str(fila[1])[:-3]+"\nPlacas: "+str(fila[2])+"\n\n")
 
     def BoletoPerdido_conFolio(self):
-        """
-        Esta funcion se encarga de manejar el cobro de un boleto perdido con folio.
+        """Calcula el cobro de un boleto perdido que conserva su folio."""
+        try:
+            datos = self.PonerFOLIO.get().strip()
+            if not datos:
+                self.entryPonerFOLIO.focus_set()
+                mb.showerror("Error", "Ingrese el folio del boleto perdido")
+                return
 
-        Verifica si se ha ingresado un número de folio para el boleto perdido y realiza las operaciones correspondientes.
-        Calcula la permanencia del vehículo y el importe a cobrar.
-        Establece el concepto del boleto como "Per" de perdido.
+            self.folio.set(datos)
+            self.folio_auxiliar = datos
+            respuesta = self.DB.consulta(datos)
+            if not respuesta:
+                self.limpiar_campos()
+                self.entryPonerFOLIO.focus_set()
+                mb.showerror("Error", "No existe un auto con ese folio")
+                return
 
-        :param self: Objeto de la clase que contiene los atributos y métodos necesarios.
+            # Un boleto que ya tiene salida/cobro conserva el flujo de reimpresión.
+            if respuesta[0][1] is not None and str(respuesta[0][1]).strip():
+                self.fecha_entrada.set(str(respuesta[0][0]))
+                self.fecha_salida.set(str(respuesta[0][1]))
+                self.CalculaPermanencia()
+                return
 
-        :return: None
-        """
-
-        datos = self.PonerFOLIO.get()
-
-        if len(datos) == 0:
-            mb.showerror("Error", "Ingrese un folio")
-            return
-
-        self.folio.set(datos)
-        datos = self.folio.get()
-        self.folio_auxiliar = datos
-        importe = 0
-
-        # Consultar los datos correspondientes al folio
-        respuesta = self.DB.consulta(datos)
-        if len(respuesta) > 0:
-            # Establecer la descripcion y precio basados en la respuesta
-            self.fecha_entrada.set(respuesta[0][0])
-            self.fecha_salida.set(respuesta[0][1])
-            self.Placa.set(respuesta[0][6])
-
-            # Calcular la permanencia
+            self.fecha_entrada.set(str(respuesta[0][0]))
+            self.fecha_salida.set("")
             self.CalculaPermanencia()
 
-            if penalizacion_con_importe:
+            # CalculaPermanencia puede dejar el importe vacío si excede el rango tarifario.
+            if self.importe.get() == "":
+                return
 
-                # Calcular el importe basado en las horas y días de permanencia
-                if self.horas_dentro <= 24:
-                    importe = 200
-                elif self.horas_dentro > 24 or self.dias_dentro >= 1:
-                    importe = 200 + ((self.dias_dentro) * 720 + (self.horas_dentro * 30))
-
-            else:
-                importe = 200
-
-            # Establecer el importe y mostrarlo
+            # Se conserva la tarifa fija de boleto perdido del sistema actual ($200).
+            # Si la penalización con importe está habilitada, se suma la tarifa normal.
+            importe_base = float(self.importe.get())
+            importe = 200 + importe_base if penalizacion_con_importe else 200
             self.mostrar_importe(importe)
-
-            # Realizar otras operaciones y configuraciones
             self.TarifaPreferente.set("Per")
             self.promo.set("")
+            self.promo_auxiliar.set("")
             self.PonerFOLIO.set("")
 
             if show_clock:
                 self.reloj.update_data(self.TarifaPreferente.get(), importe)
 
-        else:
-            # Limpiar campos y mostrar mensaje de error
-            self.limpiar_campos()
-            mb.showinfo("Informacion", "No existe un auto con dicho codigo")
+        except Exception as e:
+            mb.showerror("Error", str(e))
+            self.entryPonerFOLIO.focus_set()
 
     def BoletoPerdido_sinFolio(self):
-        """
-        Esta funcion se encarga de imprimir un boleto perdido sin un número de folio especificado.
-
-        Verifica si se ha confirmado la impresion del boleto perdido.
-        Genera un boleto nuevo para poder cobrar boletos que han sido extraviados.
-        Agrega el registro del pago a la base de datos.
-
-        :return: None
-        """
-        Boleto_perdido = mb.askokcancel("Advertencia", f"¿Esta seguro de imprimir un boleto perdido?")
-
-        if Boleto_perdido == False:
-            return
-
-        fechaEntro = datetime.today()
-        horaentrada = str(fechaEntro)
-        horaentrada=horaentrada[:19]
-        corteNum = 0
-        placa="BoletoPerdido"
-        datos=(fechaEntro, corteNum, placa)
-        folio_boleto = self.DB.altaRegistroRFID(datos)
-        self.MaxId.set(folio_boleto)
-
-        #aqui lo imprimimos
+        """Genera e imprime un boleto perdido nuevo, sin folio previo."""
+        folio_boleto = None
+        printer = None
         try:
+            if not mb.askokcancel(
+                "Advertencia", "¿Está seguro de imprimir un boleto perdido?", parent=self.root
+            ):
+                return
+
+            fecha_entrada = datetime.today()
+            placa = "BoletoPerdido"
+            datos = (fecha_entrada, 0, placa)
+            folio_boleto = self.DB.altaRegistroRFID(datos)
+            self.MaxId.set(folio_boleto)
+
             printer = crear_impresora()
-            printer.image(logo_1)
+            printer.image(logo_comprobante)
             printer.text("--------------------------------------\n")
             printer.set(align="center")
             printer.text("B O L E T O  P E R D I D O\n")
             printer.text("BOLETO DE ENTRADA\n")
-            printer.text('Entro: '+horaentrada[:-3]+'\n')
-            printer.text('Placas '+placa+'\n')
-            printer.text(f'Folio 000{folio_boleto}\n')
+            printer.text("Entro: " + str(fecha_entrada)[:19][:-3] + "\n")
+            printer.text("Placas " + placa + "\n")
+            printer.text(f"Folio 000{folio_boleto}\n")
             printer.text("B O L E T O  P E R D I D O\n")
             printer.text("--------------------------------------\n")
             printer.cut()
             printer.close()
-        except Exception:
-            self.DB.eliminarEntradaPendiente(folio_boleto)
-            raise
+            printer = None
 
-        self.Placa.set('')
+            self.Placa.set("")
+            self.BoletoDentro()
+            mb.showinfo("Boleto perdido", f"Se imprimió el boleto perdido con folio {folio_boleto}", parent=self.root)
 
-        self.BoletoDentro()
+        except Exception as e:
+            if printer is not None:
+                try:
+                    printer.close()
+                except Exception:
+                    pass
+            if folio_boleto is not None:
+                try:
+                    self.DB.eliminarEntradaPendiente(folio_boleto)
+                except Exception:
+                    pass
+            mb.showerror("Error", str(e), parent=self.root)
+        finally:
+            self.entryPonerFOLIO.focus_set()
 
     def consultar(self, event):
         # Vaciar campo de importe
@@ -1054,7 +1190,7 @@ class FormularioOperacion:
 
             if imagen_logo:
                 # Imprimir el logo si está habilitado
-                printer.image(logo_1)
+                printer.image(logo_comprobante)
                 print("Imprime logo")
 
             printer.set(align="left")
@@ -1235,8 +1371,6 @@ class FormularioOperacion:
     def listado_completo(self):
         self.motive_cancel=tk.StringVar()
 
-        self.modulo_corte = ttk.Frame(self.cuaderno1)
-        self.cuaderno1.add(self.modulo_corte, text="Modulo de Corte")
         self.labelframe1=tk.LabelFrame(self.modulo_corte, text="Autos")
         self.labelframe1.grid(column=0, row=0, padx=1, pady=1)
         self.labelframe2=tk.LabelFrame(self.modulo_corte, text="Generar Corte")
@@ -1287,11 +1421,22 @@ class FormularioOperacion:
         self.AutosEnEstacionamiento=tk.StringVar()
         self.entryAutosEnEstacionamiento=tk.Entry(self.labelframe4, width=5, textvariable=self.AutosEnEstacionamiento, state= "readonly", borderwidth=5)
         self.entryAutosEnEstacionamiento.grid(column=2, row=4)
-        self.boton6=tk.Button(self.labelframe4, text="Consulta Bol-Sensor", command=self.Puertoycontar, width=15, height=1, anchor="center", background=button_color, fg=button_letters_color)
-        self.boton6.grid(column=1, row=0, padx=1, pady=1)
+        self.boton6=tk.Button(
+            self.labelframe4,
+            text="CONSULTAR BOL-SENSOR",
+            command=self.Puertoycontar,
+            width=23,
+            height=2,
+            anchor="center",
+            justify="center",
+            font=("DejaVu Sans", 10, "bold"),
+            padx=10,
+            pady=7,
+            background=button_color,
+            fg=button_letters_color
+        )
+        self.boton6.grid(column=1, row=0, padx=6, pady=6, sticky="ew")
 
-        self.FrmCancelado=tk.LabelFrame(self.modulo_corte, text="Boleto Cancelado")
-        self.FrmCancelado.grid(column=0, row=2, padx=0, pady=0)
         self.labelCorte=tk.Label(self.labelframe2, text="El Total del CORTE es:")
         self.labelCorte.grid(column=0, row=1, padx=0, pady=0)
         self.label2=tk.Label(self.labelframe2, text="La Fecha de CORTE es:")
@@ -1319,13 +1464,6 @@ class FormularioOperacion:
         boton_corte = tk.Button(label_frame_corte_anterior, text="Imprimir Corte", background=button_color, fg=button_letters_color, command=self.reimprimir_corte, width=15, height=3, anchor="center")
         boton_corte.grid(column=0, row=1, padx=4, pady=4)
 
-
-
-        frame_folio_cancelado = tk.Frame(self.FrmCancelado)
-        frame_folio_cancelado.grid(column=1, row=1, padx=4, pady=4)
-
-        self.btnCancelado=tk.Button(frame_folio_cancelado, text="Cancelar Boleto ",command=self.BoletoCancelado,width=12, height=2, anchor="center", background=button_color, fg=button_letters_color)
-        self.btnCancelado.grid(column=1, row=0)
 
 
         self.ImporteCorte=tk.StringVar()
@@ -1842,7 +1980,7 @@ class FormularioOperacion:
 
         printer = crear_impresora()
 
-        # printer.image(logo_1)
+        # printer.image(logo_comprobante)
 
         list_corte = []
 
@@ -2319,8 +2457,6 @@ class FormularioOperacion:
         self.registros = None
         self.tipo_pago_ = None
 
-        self.pagina4 = ttk.Frame(self.cuaderno1)
-        self.cuaderno1.add(self.pagina4, text="Modulo Pensionados")
         #enmarca los controles LabelFrame 
         labelframe_pensionados = tk.LabelFrame(self.pagina4, text="Pensionados")
         labelframe_pensionados.grid(column=0, row=0, padx=2, pady=5, sticky=tk.NW)
@@ -2804,7 +2940,7 @@ class FormularioOperacion:
         printer.set(align="left")
 
         # Agrega informacion sobre el pago al comprobante
-        printer.image(logo_1)
+        printer.image(logo_comprobante)
         printer.text(f"Numero de tarjeta: {numero_tarjeta}\n")
         printer.text(f"Nombre: {Nom_cliente}\n")
         printer.text(f"Apellido 1: {Apell1_cliente}\n")
@@ -2919,46 +3055,45 @@ class FormularioOperacion:
             mb.showwarning("Error", f"{e}")
 
     def BoletoDañado(self):
-        """
-        Esta funcion se encarga de manejar el cobro de un boleto dañado.
+        """Valida el folio y prepara el cobro de un boleto dañado."""
+        try:
+            datos = self.PonerFOLIO.get().strip()
+            if not datos:
+                self.entryPonerFOLIO.focus_set()
+                mb.showerror("Error", "Ingrese el folio del boleto dañado")
+                return
 
-        Verifica si se ha ingresado un número de folio para el boleto dañado y realiza las operaciones correspondientes.
-        Muestra informacion relevante del boleto dañado y establece el tipo de pago como "Danado".
+            self.folio.set(datos)
+            self.folio_auxiliar = datos
+            respuesta = self.DB.consulta(datos)
+            if not respuesta:
+                self.limpiar_campos()
+                self.entryPonerFOLIO.focus_set()
+                mb.showerror("Error", "No existe un auto con ese folio")
+                return
 
-        :param self: Objeto de la clase que contiene los atributos y métodos necesarios.
+            if respuesta[0][6] == "BoletoPerdido":
+                self.limpiar_campos()
+                self.entryPonerFOLIO.focus_set()
+                mb.showerror("Error", "No se puede cobrar como dañado un boleto perdido")
+                return
 
-        :return: None
-        """
+            # Si ya fue cobrado, CalculaPermanencia gestiona la posible reimpresión.
+            if respuesta[0][1] is not None and str(respuesta[0][1]).strip():
+                self.fecha_entrada.set(str(respuesta[0][0]))
+                self.fecha_salida.set(str(respuesta[0][1]))
+                self.CalculaPermanencia()
+                return
 
-        datos = self.PonerFOLIO.get()
-        self.folio.set(str(datos))
-        datos = self.folio.get()
-        self.folio_auxiliar = datos
+            self.fecha_entrada.set(str(respuesta[0][0]))
+            self.fecha_salida.set("")
+            self.CalculaPermanencia()
+            self.TarifaPreferente.set("Danado")
+            self.PonerFOLIO.set("")
 
-        if len(datos) == 0:
-            mb.showinfo("Error", "Ingrese el folio del boleto dañado")
+        except Exception as e:
+            mb.showerror("Error", str(e))
             self.limpiar_campos()
-            self.entryPonerFOLIO.focus()
-            return
-
-        respuesta = self.DB.consulta(datos)
-        if len(respuesta) == 0:
-            self.limpiar_campos()
-            mb.showinfo("Informacion", "No existe un auto con dicho codigo")
-            self.entryPonerFOLIO.focus()
-            return
-
-        if respuesta[0][6] == "BoletoPerdido":
-            mb.showerror("Error", "No se puede cobrar como Danado un boleto perdido")
-            self.limpiar_campos()
-            self.entryPonerFOLIO.focus()
-            return
-
-        self.fecha_entrada.set(respuesta[0][0])
-        self.fecha_salida.set(respuesta[0][1])
-        self.CalculaPermanencia()
-        self.TarifaPreferente.set("Danado")
-        self.PonerFOLIO.set('')
 
     def desactivar(self):
         """Desactiva los botones de la interface"""
@@ -3331,29 +3466,6 @@ class FormularioOperacion:
                 Tolerance -= 1
         
         return date_limit
-
-    def on_tab_changed(self, event):
-        # Obtener el índice de la pestaña actual
-        current_tab_index = self.cuaderno1.index(self.cuaderno1.select())
-
-        # Comprobar si la pestaña actual es la que se desea
-        if current_tab_index == 0:
-            self.entryfolio.focus_set()
-
-        # Comprobar si la pestaña actual es la que se desea
-        elif current_tab_index == 1:
-            self.entryPonerFOLIO.focus_set()
-
-        # Comprobar si la pestaña actual es la que se desea
-        elif current_tab_index == 2:
-            self.entry_cortes_anteriores.focus()
-            self.Calcular_Corte()
-            self.Puertoycontar()
-
-        # Comprobar si la pestaña actual es la que se desea
-        elif current_tab_index == 3:
-            # Hacer focus en el widget deseado
-            self.caja_texto_numero_tarjeta.focus_set()
 
     def get_day_name(self, day_number:int):
         days = ['Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes', 'Sabado', 'Domingo']
