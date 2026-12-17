@@ -387,15 +387,6 @@ class FormularioOperacion:
             "ESTACIONAMIENTO_NOMBRE",
             "CHAPULTEPEC"
         ).strip() or "CHAPULTEPEC"
-        anuncio_titulo=os.environ.get(
-            "ESTACIONAMIENTO_PUBLICIDAD_TITULO",
-            "ESPACIO PUBLICITARIO"
-        )
-        anuncio_mensaje=os.environ.get(
-            "ESTACIONAMIENTO_PUBLICIDAD_MENSAJE",
-            "Gracias por su visita"
-        )
-
         self.ventana1.grid_columnconfigure(0, weight=1)
         self.ventana1.grid_rowconfigure(1, weight=1)
 
@@ -416,24 +407,18 @@ class FormularioOperacion:
         )
         self.reloj_salida.grid(column=2, row=0, sticky="e")
 
-        contenido=tk.Frame(self.ventana1, bg=gris, padx=20, pady=20)
+        contenido=tk.Frame(self.ventana1, bg=gris, padx=14, pady=6)
         contenido.grid(column=0, row=1, sticky="nsew")
-        contenido.grid_columnconfigure(0, weight=3)
-        contenido.grid_columnconfigure(1, weight=2)
+        contenido.grid_columnconfigure(0, weight=1)
         contenido.grid_rowconfigure(0, weight=1)
 
         operacion=tk.Frame(
             contenido, bg=blanco, highlightbackground="#c9d6e2",
-            highlightthickness=1, padx=28, pady=24
+            highlightthickness=1, padx=16, pady=6
         )
-        operacion.grid(column=0, row=0, padx=(0, 10), sticky="nsew")
+        operacion.grid(column=0, row=0, sticky="nsew")
         operacion.grid_columnconfigure(0, weight=1)
-        operacion.grid_rowconfigure(2, weight=1)
-
-        tk.Label(
-            operacion, text="ESCANEE SU BOLETO O TARJETA",
-            bg=blanco, fg=azul, font=("Arial", 22, "bold")
-        ).grid(column=0, row=0, pady=(0, 12))
+        operacion.grid_rowconfigure(0, weight=1)
 
         self.folio=tk.StringVar()
         self.entryfolio=tk.Entry(
@@ -443,28 +428,31 @@ class FormularioOperacion:
             highlightbackground="#9eb4c8"
         )
         self.entryfolio.bind('<Return>', self.consultar)
-        self.entryfolio.grid(column=0, row=1, sticky="ew", padx=45, pady=(0, 18))
+        self.entryfolio.grid(column=0, row=1, sticky="ew", padx=45)
 
-        self.descripcion=tk.StringVar(value="LISTO PARA RECIBIR SU BOLETO")
+        self.descripcion=tk.StringVar()
         self.mensaje_salida=tk.Label(
-            operacion, textvariable=self.descripcion, bg=azul_claro,
+            operacion, bg=azul_claro,
             fg=blanco, font=("Arial", 29, "bold"),
-            wraplength=680, justify="center", padx=22, pady=28
+            wraplength=640, justify="center", padx=12, pady=8
         )
-        self.mensaje_salida.grid(column=0, row=2, sticky="nsew")
+        self.mensaje_salida.grid(column=0, row=0, sticky="nsew", pady=(0, 16))
+        self.mensaje_salida.bind("<Configure>", lambda e: self.mensaje_salida.configure(
+            wraplength=max(1, e.width - 32)
+        ))
 
         self.label15=tk.Label(
             operacion, text="Acerque el codigo QR al lector",
             bg=blanco, fg="#49657f", font=("Arial", 15, "bold"),
             wraplength=680, justify="center"
         )
-        self.label15.grid(column=0, row=3, sticky="ew", pady=(15, 5))
+        self.label15.grid(column=0, row=3, sticky="ew", pady=(6, 2))
 
         pensionados=tk.LabelFrame(
             operacion, text="  SALIDA DE PENSIONADOS  ", bg=blanco,
             fg=azul, font=("Arial", 12, "bold"), padx=12, pady=8
         )
-        pensionados.grid(column=0, row=4, pady=(12, 0))
+        pensionados.grid(column=0, row=4, pady=(5, 0))
         tk.Label(
             pensionados, text="Tarjeta RFID", bg=blanco, fg=azul,
             font=("Arial", 12, "bold")
@@ -482,29 +470,6 @@ class FormularioOperacion:
             font=("Arial", 11, "bold"), relief="flat", padx=12, pady=7
         )
         self.botonPensinados.grid(column=2, row=0, padx=8)
-
-        publicidad=tk.Frame(
-            contenido, bg=azul, highlightbackground=azul,
-            highlightthickness=1, padx=24, pady=24
-        )
-        publicidad.grid(column=1, row=0, padx=(10, 0), sticky="nsew")
-        publicidad.grid_columnconfigure(0, weight=1)
-        publicidad.grid_rowconfigure(1, weight=1)
-        tk.Label(
-            publicidad, text=anuncio_titulo.upper(), bg=azul,
-            fg="#9fd2ff", font=("Arial", 18, "bold"),
-            wraplength=390, justify="center"
-        ).grid(column=0, row=0, sticky="ew", pady=(10, 18))
-        tk.Label(
-            publicidad, text=anuncio_mensaje, bg=azul, fg=blanco,
-            font=("Arial", 28, "bold"), wraplength=390,
-            justify="center", padx=12, pady=20
-        ).grid(column=0, row=1, sticky="nsew")
-        tk.Label(
-            publicidad, text="ANUNCIE SU NEGOCIO AQUI",
-            bg="#f2b705", fg=azul, font=("Arial", 14, "bold"),
-            padx=12, pady=12
-        ).grid(column=0, row=2, sticky="ew", pady=(18, 8))
 
         # Variables y controles heredados que siguen usando las funciones de
         # validacion, promociones y diagnostico, sin mostrarlos al conductor.
@@ -539,6 +504,7 @@ class FormularioOperacion:
         self.bcambio=tk.Button(oculto, command=self.calcular_cambio)
         self.labelPensionado=oculto
 
+        self._actualizar_estado_salida()
         self.descripcion.trace_add("write", self._actualizar_estado_salida)
         self.entryfolio.focus_set()
         self._actualizar_reloj_salida()
@@ -571,7 +537,10 @@ class FormularioOperacion:
             color="#b3261e"
         else:
             color="#c47b00"
-        self.mensaje_salida.configure(bg=color)
+        self.mensaje_salida.configure(
+            bg=color, text=mensaje or "ESCANEE SU BOLETO\nO TARJETA",
+            font=("Arial", 29 if mensaje else 40, "bold")
+        )
 
 #########################fin de pagina1 inicio pagina2#########################
     def consulta_por_folio(self):

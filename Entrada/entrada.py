@@ -136,8 +136,8 @@ class FormularioOperacion:
 
         cuerpo = tk.Frame(self.pagina1, bg="#eef3f8", padx=14, pady=10)
         cuerpo.grid(row=1, column=0, sticky="nsew")
-        cuerpo.grid_columnconfigure(0, weight=2)
-        cuerpo.grid_columnconfigure(1, weight=3)
+        cuerpo.grid_columnconfigure(0, weight=2, uniform="paneles")
+        cuerpo.grid_columnconfigure(1, weight=3, uniform="paneles")
         cuerpo.grid_rowconfigure(0, weight=1)
 
         estados = tk.LabelFrame(
@@ -152,23 +152,26 @@ class FormularioOperacion:
         )
         self.loopDet.pack(fill="x", pady=5)
         self.BotDet = tk.Label(
-            estados, text="BOTÓN SUELTO", bg="#d9e1e8", fg="#17202a",
-            font=("Arial", 17, "bold"), pady=12
+            estados, text="SOLTAR BOTÓN", bg="#ffcc4d", fg="#17202a",
+            font=("Arial", 17, "bold"), pady=6
         )
-        self.BotDet.pack(fill="x", pady=5)
         self.SenBol = tk.Label(
             estados, text="ESPERANDO VEHÍCULO", bg="#d9e1e8", fg="#17202a",
-            font=("Arial", 15, "bold"), pady=12
+            font=("Arial", 18, "bold"), pady=12
         )
-        self.SenBol.pack(fill="x", pady=5)
+        self.SenBol.pack(fill="both", expand=True, pady=5)
+        self.SenBol.bind("<Configure>", lambda e: self.SenBol.configure(
+            wraplength=max(1, e.width - 16)
+        ))
         self.SenBol2 = tk.Label(estados, text="", bg="white")
-        self.SenBol2.pack()
+        self.SenBol2.pack(fill="x")
 
         visual = tk.LabelFrame(
             cuerpo, text=" INDICACIÓN VISUAL ", bg="#102a46", fg="white",
             font=("Arial", 13, "bold"), padx=6, pady=6
         )
         visual.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
+        visual.pack_propagate(False)
         self._imagenes_estado = self._cargar_imagenes_estado()
         self._imagenes_estado_tk = {}
         self._estado_visual_actual = None
@@ -322,7 +325,7 @@ class FormularioOperacion:
         if BanSenBoleto:
             self.SenBol2.config(text="BOLETO PRESENTE (LO)", background="#d4edda")
         else:
-            self.SenBol2.config(text="SALIDA DE BOLETO LIBRE (HI)", background="white")
+            self.SenBol2.config(text="", background="white")
 
         if self._boleto_generado and BanLoop == 1:
             if BanSenBoleto and not self._boleto_sensor_retirado:
@@ -352,12 +355,6 @@ class FormularioOperacion:
             self._barrera_ticket_activada = False
             estado_visual = "sin_auto"
 
-        self.BotDet.config(
-            text="BOTÓN PRESIONADO" if BanBoton else "BOTÓN SUELTO",
-            background="#f0a23a" if BanBoton else "#d9e1e8",
-            foreground="white" if BanBoton else "#17202a"
-        )
-
         # El GPIO16 confirma el boleto en la salida y su retiro.
         if BanLoop == 1 and self._boleto_generado:
             if BanSenBoleto:
@@ -382,8 +379,7 @@ class FormularioOperacion:
             estado_visual = "error"
         elif BanBoton == 1:
             if BotonArmado == 0:
-                self.BotDet.config(text="SUELTE EL BOTÓN", background="orange", foreground="#17202a")
-                self.SenBol.config(text="SUELTE EL BOTÓN", background="#ffcc4d", foreground="#17202a")
+                self.SenBol.config(text="SOLTAR BOTÓN", background="#ffcc4d", foreground="#17202a")
                 if BanLoop == 1:
                     estado_visual = "presionado"
             elif BanLoop != 1:
@@ -426,7 +422,7 @@ class FormularioOperacion:
         else:
             BotonArmado = 1
             if BanLoop == 1 and BanImpresion == 1:
-                self.SenBol.config(text="OPRIMA EL BOTÓN", background="#ffcc4d", foreground="#17202a")
+                self.SenBol.config(text="OPRIMIR BOTÓN", background="#ffcc4d", foreground="#17202a")
                 estado_visual = "oprima"
             elif BanLoop == 1 and BanImpresion == 0:
                 self.SenBol.config(text="BOLETO YA GENERADO", background="#2e9d63", foreground="white")
@@ -435,6 +431,11 @@ class FormularioOperacion:
                 self.SenBol.config(text="ESPERANDO VEHÍCULO", background="#d9e1e8", foreground="#17202a")
                 estado_visual = "sin_auto"
 
+        # Mantener visible la indicación al imprimir o mostrar una alerta.
+        if BanBoton and self.SenBol.cget("text") != "SOLTAR BOTÓN":
+            self.BotDet.pack(before=self.SenBol, fill="x", pady=5)
+        else:
+            self.BotDet.pack_forget()
         self._mostrar_imagen_estado(estado_visual)
 
         now = datetime.now()

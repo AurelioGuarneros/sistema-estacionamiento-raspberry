@@ -1423,7 +1423,7 @@ class FormularioOperacion:
         self.entryAutosEnEstacionamiento.grid(column=2, row=4)
         self.boton6=tk.Button(
             self.labelframe4,
-            text="CONSULTAR BOL-SENSOR",
+            text="Actualizar",
             command=self.Puertoycontar,
             width=23,
             height=2,
